@@ -164,6 +164,7 @@ def sitemap(request: Request) -> Response:
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         f"  <url><loc>{base}/</loc><changefreq>daily</changefreq></url>\n"
         f"  <url><loc>{base}/login</loc><changefreq>monthly</changefreq></url>\n"
+        f"  <url><loc>{base}/docs/api</loc><changefreq>weekly</changefreq></url>\n"
         "</urlset>"
     )
     return Response(content=body, media_type="application/xml")

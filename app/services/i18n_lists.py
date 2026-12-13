@@ -1427,7 +1427,7 @@ EN = {
     "默认口令": "default password",
     "默认端口 *": "Default port *",
     "默认路径": "Default path",
-    "（合并往返：签到 + 交结果 + 领任务）": "(merged round-trip: check-in + results + task pickup)",
+    "（同一往返：遥测 + 交结果 + 领取巡检项）": "(one round-trip: telemetry + results + next checks)",
     "（提示密码错误并清空密码框，诱导攻击者反复尝试以收割更多凭据）、": "(prompt 'wrong password' and clear the field to harvest more attempts), ",
     "（显示拦截提示，凭证已记录）、": "(show a block notice; credentials already recorded), ",
     "（转录为空）": "(empty transcript)",

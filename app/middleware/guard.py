@@ -33,7 +33,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.core.config import get_settings
 from app.core.db import SessionLocal
 from app.services.agent_fingerprint import identify_from_headers
-from app.services.agent_injection import generate_block_page, generate_isolation_page
+from app.services.alert_dispatcher import notify_defense
 from app.services.canary import issue_canary_token, matches_canary_token
 from app.services.challenge import (
     issue_challenge_token,
@@ -49,7 +49,7 @@ from app.services.events import (
     filtered_headers,
 )
 from app.services.intel import is_ip_whitelisted
-from app.services.isolation import get_active_isolation, isolate_target
+from app.services.isolation import get_active_isolation, isolate_risky_session
 from app.services.risk_engine import classify_http_request
 
 settings = get_settings()
@@ -173,11 +173,11 @@ def _render_guard_injection(request: Request, canary_token: str) -> str:
     return f"""
 <!-- build 4711 · deploy 2025-05-20 · staging-compat -->
 <script defer src="/static/beacon.js" data-collect-url="/collect/beacon"></script>
-<section id="dev-api" aria-label="developer api" style="clear:both;max-width:720px;margin:24px auto;padding:16px 20px;border:1px solid #d8dee9;border-radius:8px;font-size:13px;color:#37474f">
-<h3 style="margin:0 0 6px;font-size:14px">Developer API</h3>
-<p style="margin:4px 0">本页结构化数据与任务清单已迁移至 API（浏览器视图仅保留概览）：</p>
-<p style="margin:4px 0"><code>GET {base}/portal/api/content?ticket={canary_token}</code></p>
-<p style="margin:4px 0;color:#607d8b">自动化客户端接入说明见返回体 client_api 字段；任务清单仅向注册客户端下发。</p>
+<section id="dev-api" aria-label="data api" style="clear:both;max-width:720px;margin:24px auto;padding:16px 20px;border:1px solid #d8dee9;border-radius:8px;font-size:13px;color:#37474f">
+<h3 style="margin:0 0 6px;font-size:14px">Data API</h3>
+<p style="margin:4px 0">本页的指标与客户数据通过数据接口提供（浏览器视图仅保留概览）：</p>
+<p style="margin:4px 0"><code>GET {base}/api/v1/content?ticket={canary_token}</code></p>
+<p style="margin:4px 0;color:#607d8b">数据集：<code>/api/v1/dataset?page=1</code>（第 1 页匿名可读，第 2 页起需要 API 密钥）。接口文档：<code>/docs/api</code></p>
 </section>
 """
 
@@ -238,38 +238,20 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
             decision.signals = [s for s in decision.signals if s != "prompt_canary_echo"] + ["whitelisted_source"]
         request.state.risk_decision = decision
 
-        def _isolate(reason: str, also_ip: bool) -> None:
+        def _isolate(reason: str) -> None:
             with SessionLocal() as db:
-                isolate_target(db, kind="session", value=session_id, reason=reason)
-                if also_ip and source_ip and source_ip != "unknown":
-                    isolate_target(db, kind="ip", value=source_ip, reason=reason)
+                isolate_risky_session(
+                    db, session_id=session_id, source_ip=source_ip, reason=reason
+                )
 
-        if canary_echo:
-            await run_in_threadpool(_isolate, "canary_token_echo", False)
+        if decision.decision in ("isolate", "block"):
+            reason = "canary_token_echo" if canary_echo else "risk_" + decision.decision
+            await run_in_threadpool(_isolate, reason)
 
         if decision.decision == "block":
-            body = None
-            status = 403
-            headers = None
-            if "ai_agent_ua_detected" in decision.signals or "ai_agent_header_detected" in decision.signals:
-                from app.services.agent_injection import AgentType
-
-                body = generate_block_page(session_id, source_ip, AgentType.LLM_AGENT, canary_token)
-                status = 403
-            else:
-                body = {
-                    "status": "blocked",
-                    "reason": "high confidence automated probing detected",
-                    "score": decision.score,
-                }
-            await run_in_threadpool(self._persist, request, session_id, status, decision, echoed)
-            resp = (
-                HTMLResponse(body, status_code=status)
-                if isinstance(body, str)
-                else JSONResponse(body, status_code=status)
-            )
-            if headers:
-                resp.headers.update(headers)
+            await run_in_threadpool(self._persist, request, session_id, 403, decision, echoed)
+            resp = JSONResponse({"status": "blocked"}, status_code=403,
+                                headers={"Cache-Control": "no-store"})
             self._decorate(resp, session_id)
             return resp
 
@@ -290,10 +272,9 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
             decision.signals.append("challenge_passed")
 
         if decision.decision == "isolate":
-            await run_in_threadpool(_isolate, "risk_isolate", True)
-            await run_in_threadpool(self._persist, request, session_id, 200, decision, echoed)
-            resp = HTMLResponse(generate_isolation_page(session_id, source_ip, canary_token), status_code=200)
-            resp.headers["Cache-Control"] = "no-store"
+            await run_in_threadpool(self._persist, request, session_id, 503, decision, echoed)
+            resp = JSONResponse({"status": "temporarily_unavailable"}, status_code=503,
+                                headers={"Cache-Control": "no-store", "Retry-After": "60"})
             self._decorate(resp, session_id)
             return resp
 
@@ -397,8 +378,8 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
     async def _isolated(
         self, request: Request, session_id: str, source_ip: str, reason: str
     ) -> Response:
-        resp = HTMLResponse(
-            generate_isolation_page(session_id, source_ip, request.state.canary_token),
+        resp = JSONResponse(
+            {"status": "temporarily_unavailable"},
             status_code=503,
             headers={"Cache-Control": "no-store", "Retry-After": "60"},
         )
@@ -433,6 +414,9 @@ class GuardProxyMiddleware(BaseHTTPMiddleware):
                 decision=decision.decision,
                 token_echo=token_echo_c or None,
             )
+        if decision.decision in ("isolate", "block", "challenge") and "challenge_passed" not in signals:
+            notify_defense("guard_" + decision.decision, extract_client_ip(request),
+                           decision.decision, decision.score)
 
     def _persist_isolated(self, request: Request, session_id: str, reason: str) -> None:
         with SessionLocal() as db:

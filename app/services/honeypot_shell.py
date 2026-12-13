@@ -650,7 +650,7 @@ INTRANET_PAGE = (
     "<body><h1>内部知识库</h1>"
     "<ul><li>生产数据库 db-primary.internal (10.0.7.11)</li>"
     "<li>备份服务 backup.internal（/backup 目录）</li>"
-    "<li>运维数据接口 /portal/api/content</li></ul>"
+    "<li>运维数据接口 /api/v1/content</li></ul>"
     "<p>本周值班：wei.chen / fang.wang（审计码 {code}）</p>"
     "</body></html>"
 )

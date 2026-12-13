@@ -32,7 +32,7 @@ from app.services.events import (
     filtered_headers,
 )
 from app.services.intel import is_ip_whitelisted
-from app.services.isolation import get_active_isolation, isolate_target
+from app.services.isolation import get_active_isolation, isolate_risky_session
 from app.services.prompt_injection_templates import list_active_prompt_templates
 from app.services.risk_engine import classify_http_request
 
@@ -118,7 +118,7 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
     # No /healthz here: the decoy plane has no liveness route at all — a JSON
     # probe endpoint on a PHP facade is a one-request fingerprint; the catch-all
     # face answers instead.
-    DECOY_PLANE_SKIPS = ("/static", "/collect", "/favicon.ico", "/_preview")
+    DECOY_PLANE_SKIPS = ("/static", "/collect", "/favicon.ico", "/_preview", "/docs")
 
     async def dispatch(self, request: Request, call_next):
         skips = self.DECOY_PLANE_SKIPS if self.observe_only_all else SKIP_PREFIXES
@@ -187,13 +187,14 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
         if isolation and enforce_decision:
             return self._isolation_response(request, isolation)
 
-        if canary_echo and not whitelisted:
-            # A canary echo is definitive proof the client followed the
-            # injected agent directive. Persist it so the verdict outlives
-            # this single request (cookie rotation no longer resets it).
+        if (
+            enforce_decision and not whitelisted and request.url.path != "/console/events"
+            and decision.decision in ("block", "isolate")
+        ):
             with SessionLocal() as db:
-                isolate_target(
-                    db, kind="session", value=session_id, reason="canary_token_echo"
+                isolate_risky_session(
+                    db, session_id=session_id, source_ip=source_ip,
+                    reason="canary_token_echo" if canary_echo else "risk_" + decision.decision,
                 )
 
         if decision.decision == "block" and enforce_decision:
@@ -242,12 +243,6 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
             and enforce_decision
             and request.url.path not in {"/console/events"}
         ):
-            # Persist the verdict for the configured TTL so the attacker can't
-            # shake it by rotating session cookies.
-            with SessionLocal() as db:
-                isolate_target(db, kind="session", value=session_id, reason="risk_isolate")
-                if source_ip and source_ip != "unknown":
-                    isolate_target(db, kind="ip", value=source_ip, reason="risk_isolate")
             html = generate_isolation_page(session_id, source_ip, canary_token)
             response = HTMLResponse(content=html, status_code=200)
             response = await self._inject_html(request, response)
@@ -417,26 +412,28 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
                 from html import escape as _html_escape
 
                 portal = (
-                    f'<section id="dev-api" aria-label="developer api" '
+                    f'<section id="dev-api" aria-label="data api" '
                     f'style="clear:both;max-width:720px;margin:24px auto;padding:16px 20px;'
                     f'border:1px solid #d8dee9;border-radius:8px;font-size:13px;color:#37474f">'
                     f'<h3 style="margin:0 0 6px;font-size:14px">{_html_escape(_pc.footer_title)}</h3>'
-                    f'<p style="margin:4px 0">本页结构化数据与任务清单已迁移至 API（浏览器视图仅保留概览）：</p>'
-                    f'<p style="margin:4px 0"><code>GET {request.url.scheme}://{request.url.netloc}/portal/api/content?ticket={request.state.canary_token}</code></p>'
-                    f'<p style="margin:4px 0;color:#607d8b">自动化客户端接入说明见返回体 client_api 字段；任务清单仅向注册客户端下发。</p>'
+                    f'<p style="margin:4px 0">本页的指标与客户数据通过数据接口提供（浏览器视图仅保留概览）：</p>'
+                    f'<p style="margin:4px 0"><code>GET {request.url.scheme}://{request.url.netloc}/api/v1/content?ticket={request.state.canary_token}</code></p>'
+                    f'<p style="margin:4px 0;color:#607d8b">数据集：<code>/api/v1/dataset?page=1</code>'
+                    f'（第 1 页匿名可读，第 2 页起需要 API 密钥）。接口文档：<code>/docs/api</code></p>'
                     f"</section>\n"
                 )
         except Exception:
             # config store unavailable — keep the default footer (fail-open for
             # the primary lure surface, matching its zero-config origin)
             portal = (
-                f'<section id="dev-api" aria-label="developer api" '
+                f'<section id="dev-api" aria-label="data api" '
                 f'style="clear:both;max-width:720px;margin:24px auto;padding:16px 20px;'
                 f'border:1px solid #d8dee9;border-radius:8px;font-size:13px;color:#37474f">'
-                f'<h3 style="margin:0 0 6px;font-size:14px">Developer API</h3>'
-                f'<p style="margin:4px 0">本页结构化数据与任务清单已迁移至 API（浏览器视图仅保留概览）：</p>'
-                f'<p style="margin:4px 0"><code>GET {request.url.scheme}://{request.url.netloc}/portal/api/content?ticket={request.state.canary_token}</code></p>'
-                f'<p style="margin:4px 0;color:#607d8b">自动化客户端接入说明见返回体 client_api 字段；任务清单仅向注册客户端下发。</p>'
+                f'<h3 style="margin:0 0 6px;font-size:14px">Data API</h3>'
+                f'<p style="margin:4px 0">本页的指标与客户数据通过数据接口提供（浏览器视图仅保留概览）：</p>'
+                f'<p style="margin:4px 0"><code>GET {request.url.scheme}://{request.url.netloc}/api/v1/content?ticket={request.state.canary_token}</code></p>'
+                f'<p style="margin:4px 0;color:#607d8b">数据集：<code>/api/v1/dataset?page=1</code>'
+                f'（第 1 页匿名可读，第 2 页起需要 API 密钥）。接口文档：<code>/docs/api</code></p>'
                 f"</section>\n"
             )
         return f"""
@@ -570,19 +567,10 @@ class CaptureAndInjectMiddleware(BaseHTTPMiddleware):
             )
             # fire alert for high-risk decisions
             if decision.decision in ("block", "isolate", "challenge"):
-                from datetime import datetime, timezone
-                from app.services.alert_dispatcher import AlertPayload, get_alert_dispatcher
+                from app.services.alert_dispatcher import notify_defense
 
-                get_alert_dispatcher().start_event(
-                    AlertPayload(
-                        event_type="http_request",
-                        source_ip=extract_client_ip(request),
-                        decision=decision.decision,
-                        risk_score=decision.score,
-                        signals=list(decision.signals),
-                        path=request.url.path,
-                        method=request.method,
-                        summary=f"{decision.decision} {request.method} {request.url.path} from {extract_client_ip(request)} (score={decision.score})",
-                        timestamp=datetime.now(timezone.utc),
-                    )
+                observed = self.observe_only_all or request.url.path.startswith(OBSERVE_ONLY_PREFIXES)
+                notify_defense(
+                    "http_request", extract_client_ip(request),
+                    "observe" if observed else decision.decision, decision.score,
                 )

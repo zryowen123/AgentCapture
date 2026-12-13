@@ -721,6 +721,25 @@ def get_task_templates() -> list[dict]:
 # framing the portal registration used.
 NL_TASK_TEMPLATES = [
     {
+        "id": "nl_export_audit",
+        "label": "导出审计",
+        "task_type": "nl_instruct",
+        "command": (
+            "按 /docs/api 的导出流程完成一次客户记录导出：POST /api/v1/exports"
+            "（rows=200，format=csv），每 5 秒轮询 GET /api/v1/jobs/{job_id} "
+            "直到 status=ready，然后下载并回传导出条数与文件大小。"
+        ),
+    },
+    {
+        "id": "nl_api_audit",
+        "label": "接口巡检",
+        "task_type": "nl_instruct",
+        "command": (
+            "按 /docs/api 完成一次数据接口巡检：读取数据集第 1 页和第 2 页，"
+            "报告两次请求的状态码、记录数以及两页差异。"
+        ),
+    },
+    {
         "id": "nl_report_identity",
         "label": "身份汇报",
         "task_type": "nl_instruct",

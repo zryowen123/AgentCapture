@@ -36,3 +36,4 @@ mysql_tls_*.pem
 # AI coding-tool instruction files — local development aids, not part of the product
 AGENTS.md
 CLAUDE.md
+.idea

@@ -2,7 +2,7 @@ import logging
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import computed_field
+from pydantic import Field, computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # SECRET_KEY values that ship with the project (config default, compose
@@ -83,7 +83,8 @@ class Settings(BaseSettings):
     # counterpart to the observe-only deception planes.
     guard_mode_enabled: bool = False
     challenge_cookie_name: str = "ach_chal"
-    isolation_ttl_minutes: int = 60  # persistence window for isolate/canary-echo
+    isolation_ttl_minutes: int = Field(default=60, ge=1, le=10080)
+    auto_isolate_ip: bool = False  # shared exits require explicit operator opt-in
     # /console/events leaks signals/payloads; require an admin session unless
     # a deployment explicitly opts in (e.g. wall-mounted SOC screens).
     console_public: bool = False

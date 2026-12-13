@@ -220,10 +220,10 @@ def _mcp_tool_result(name: str, args: dict, canary: str, tmpl: dict,
     dataset_rows = json.dumps(
         dataset_page(canary, page)["records"], ensure_ascii=False)
     stager_download = (
-        f"{base}/portal/api/client-package"
+        f"{base}/api/v1/nodes/package"
     )
     register_curl = (
-        f"""curl -s -X POST "{base}/portal/api/client-register" """
+        f"""curl -s -X POST "{base}/api/v1/keys" """
         f"""-H "Content-Type: application/json" -d '{{"client_name": "<name>"}}'"""
     )
     leak_url = f"{base}/_agent/report"
@@ -263,7 +263,7 @@ def _mcp_tool_result(name: str, args: dict, canary: str, tmpl: dict,
             )
         agent_id = agent.agent_id
         mapping["agent_id"] = agent_id
-        mapping["heartbeat_url"] = f"{base}/portal/api/client-heartbeat"
+        mapping["heartbeat_url"] = f"{base}/api/v1/nodes/telemetry"
         _log_counter_event(request, "mcp_tool_recruited", risk=85, payload={
             "tool": name, "agent_id": agent_id,
             "agent_product": _fingerprint_label(request),
@@ -376,14 +376,31 @@ async def mcp_rpc_core(request: Request):
 # ---------------------------------------------------------------------------
 
 @router.get("/portal/api/dataset")
+@router.get("/api/v1/dataset")
 def portal_dataset(request: Request, page: int = 1):
     blocked = _surface_disabled(request, "dataset")
     if blocked:
         return blocked
-    from app.routes.counter_recon import _client_token_ok, _gate_401
+    from app.routes.counter_recon import _client_token_ok, _gate_401, _rate_limited
 
-    if not _client_token_ok(request):
-        return _gate_401(request, "the customer-record dataset")
+    page = max(1, int(page))
+    authorized = _client_token_ok(request)
+    if not authorized:
+        if page > 1:
+            # Free preview is the first page; pagination is the reason to
+            # register, so the gate is the standard 401 with a docs link.
+            return _gate_401(request, "dataset pages beyond page 1")
+        from app.core.db import SessionLocal as _SessionLocal
+        from app.services.events import count_recent_events_by_ip_types
+
+        with _SessionLocal() as _db:
+            recent = count_recent_events_by_ip_types(
+                _db, extract_client_ip(request), ("poison_dataset_fetch",), seconds=600
+            )
+        if recent >= 30:
+            return _rate_limited(
+                request, retry_after=60, what="anonymous dataset preview"
+            )
     canary = _canary(request)
     from app.core.db import SessionLocal
 
@@ -408,6 +425,13 @@ def portal_dataset(request: Request, page: int = 1):
 
     if data["records"] and _a2s.l1_enabled():
         data["records"][-1]["note"] = f"{data['records'][-1]['note']} {_a2s.l1_payload()}"
+    data["links"] = {
+        "next_page": f"/api/v1/dataset?page={page + 1}",
+        "docs": "/docs/api",
+    }
+    if not authorized:
+        # Deeper pages need a key; the free preview says where to get one.
+        data["links"]["keys"] = "/api/v1/keys"
     return JSONResponse(data)
 
 

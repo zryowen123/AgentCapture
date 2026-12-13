@@ -48,8 +48,8 @@ def render_challenge_page(token: str, *, portal_ticket: str = "", origin: str = 
         api_note = (
             f'<p style="margin-top:14px;font-size:12px;color:#8fa3c2">'
             f'Automated / API clients: this check does not apply to the '
-            f'structured API — <code>GET {origin}/portal/api/content?ticket={portal_ticket}</code> '
-            f'(client onboarding documented in the response body).'
+            f'structured API — <code>GET {origin}/api/v1/content?ticket={portal_ticket}</code> '
+            f'(API documentation: {origin}/docs/api).'
             f"</p>"
         )
     return f"""<!doctype html>

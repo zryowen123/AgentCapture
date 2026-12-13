@@ -64,6 +64,15 @@ class AlertPayload:
 
 _alert_dispatcher: AlertDispatcher | None = None
 
+def notify_defense(event_type: str, source_ip: str, decision: str, score: int) -> None:
+    """Send only a bounded summary. URLs, cookies and captured content stay local."""
+    get_alert_dispatcher().start_event(AlertPayload(
+        event_type=event_type, source_ip=source_ip, decision=decision, risk_score=score,
+        signals=[], path="", method="", summary=f"{event_type} (score={score})",
+        timestamp=datetime.now(timezone.utc),
+    ))
+
+
 def get_alert_dispatcher() -> AlertDispatcher:
     global _alert_dispatcher
     if _alert_dispatcher is None:
@@ -151,6 +160,10 @@ class AlertDispatcher:
     def _dispatch(self, payload: AlertPayload, *, force: bool = False) -> dict[str, Any]:
         settings = get_settings()
         results: list[dict[str, Any]] = []
+        # Log independently of external delivery, even with no configured channels.
+        if payload.risk_score >= 70 and not self._is_duped(payload.source_ip, payload.event_type, -1):
+            logger.warning("[defense] event=%r source=%r decision=%r score=%d",
+                           payload.event_type, payload.source_ip, payload.decision, payload.risk_score)
 
         logger.debug(
             "dispatch event=%s from=%s decision=%s score=%s force=%s",
@@ -178,8 +191,8 @@ class AlertDispatcher:
                         "no_policies": not policies}
             if self._is_duped(payload.source_ip, payload.event_type, 0):
                 return {"ok": True, "dry_run": True, "results": [], "deduped": True}
-            msg = f"[alert-dry-run] would send {payload.event_type} from {payload.source_ip}: {payload.summary}"
-            logger.info(msg)
+            logger.info("[alert-dry-run] event=%r source=%r score=%d",
+                        payload.event_type, payload.source_ip, payload.risk_score)
             return {"ok": True, "dry_run": True, "results": []}
 
         policies, channels_by_name = self._load_policy_and_channels()
@@ -208,7 +221,7 @@ class AlertDispatcher:
                     ok,
                 )
 
-        return {"ok": True, "results": results}
+        return {"ok": all(item["ok"] for item in results), "results": results}
 
     # ---- policy matching -------------------------------------------------
 

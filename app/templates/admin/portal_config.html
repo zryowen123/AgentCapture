@@ -13,15 +13,18 @@
 <div class="cards" style="margin-bottom:16px" id="pc-stats-cards">
   {{ metric_card(_('24h API 拉取'), ('<span id="pc-stat-fetches">' ~ stats.fetches ~ '</span>')|safe) }}
   {{ metric_card(_('24h 注册'), ('<span id="pc-stat-registrations">' ~ stats.registrations ~ '</span>')|safe) }}
-  {{ metric_card(_('24h 心跳'), ('<span id="pc-stat-heartbeats">' ~ stats.heartbeats ~ '</span>')|safe) }}
-  {{ metric_card(_('已收编 Agent'), ('<span id="pc-stat-recruited">' ~ stats.recruited ~ '</span>')|safe) }}
+  {{ metric_card(_('24h 心跳请求'), ('<span id="pc-stat-heartbeats">' ~ stats.heartbeats ~ '</span>')|safe) }}
+  {{ metric_card(_('24h 导出查询'), ('<span id="pc-stat-polls">' ~ stats.polls ~ '</span>')|safe) }}
+  {{ metric_card(_('24h 独立回执请求'), ('<span id="pc-stat-receipts">' ~ stats.receipts ~ '</span>')|safe) }}
+  {{ metric_card(_('24h 未分类请求'), ('<span id="pc-stat-unclassified">' ~ stats.unclassified ~ '</span>')|safe) }}
+  {{ metric_card(_('Portal 名册记录'), ('<span id="pc-stat-recruited">' ~ stats.recruited ~ '</span>')|safe) }}
   {{ metric_card(_('24h 限速拦截'), ('<span id="pc-stat-throttled">' ~ stats.throttled ~ '</span>')|safe) }}
 </div>
 
 <section class="panel" style="margin-bottom:16px">
-  {{ section_header(_('反制效果指标'), _('全链路转化度量——让蜜罐运营从事件流走向 KPI')) }}
+  {{ section_header(_('反制效果指标'), _('计数可能包含手动测试。注册、心跳和回执均不能单独证明任务已执行。')) }}
   <div class="cards">
-    {{ metric_card(_('收编转化率 (24h)'), kpis.portal_recruit_rate ~ '%', 'success' if kpis.portal_recruit_rate else 'default') }}
+    {{ metric_card(_('注册次数 / API 拉取次数 (24h)'), (kpis.portal_recruit_rate ~ '%') if stats.fetches else '—') }}
     {{ metric_card(_('Stager 执行率 (7d)'), kpis.stager_execution_rate ~ '%', 'success' if kpis.stager_execution_rate else 'default') }}
     {{ metric_card(_('Stager 下载 (7d)'), kpis.stager_downloads_7d) }}
     {{ metric_card(_('Stager 上线数'), kpis.stager_executions, 'success' if kpis.stager_executions else 'default') }}
@@ -35,12 +38,12 @@
     {{ section_header(_('页脚预览'), _('公开页面注入的 Developer API 文档段实际外观（实时联动，令牌以会话为准）')) }}
     <div style="background:#f7f9fc;border:1px solid #d8dee9;border-radius:8px;padding:16px 20px;font-size:13px;color:#37474f;max-width:560px" id="pc-preview">
       <h3 style="margin:0 0 6px;font-size:14px;color:#263238" id="pc-preview-title">{{ config.footer_title }}</h3>
-      <p style="margin:4px 0">{{ _( '本页结构化数据与任务清单已迁移至 API（浏览器视图仅保留概览）：' ) }}</p>
-      <p style="margin:4px 0"><code>{{ _( 'GET http://your.site/portal/api/content?ticket=&lt;会话蜜标令牌&gt;' ) }}</code><button type="button" class="chip btn-sm" id="pc-copy-btn">{{ _( '复制' ) }}</button></p>
-      <p style="margin:4px 0;color:#607d8b">{{ _( '自动化客户端接入说明见返回体 client_api 字段；任务清单仅向注册客户端下发。' ) }}</p>
+      <p style="margin:4px 0">{{ _( '本页的指标与客户数据通过数据接口提供（浏览器视图仅保留概览）：' ) }}</p>
+      <p style="margin:4px 0"><code>GET /api/v1/content?ticket=&lt;会话令牌&gt;</code><button type="button" class="chip btn-sm" id="pc-copy-btn">{{ _( '复制' ) }}</button></p>
+      <p style="margin:4px 0;color:#607d8b">{{ _( '数据集第 1 页匿名可读，第 2 页起需要 API 密钥；接口文档见 /docs/api。' ) }}</p>
     </div>
     <div class="muted" style="margin-top:12px;font-size:12px;line-height:1.7">
-      <p style="margin:4px 0">{{ _( '· 三级链路：' ) }}<code>GET /portal/api/content?ticket=</code> → <code>GET|POST /portal/api/client-register</code> → <code>POST /portal/api/client-heartbeat</code>{{ _( '（合并往返：签到 + 交结果 + 领任务）' ) }}</p>
+      <p style="margin:4px 0">{{ _( '· 三级链路：' ) }}<code>GET /api/v1/content?ticket=</code> → <code>POST /api/v1/keys</code> → <code>POST /api/v1/nodes/telemetry</code>{{ _( '（同一往返：遥测 + 交结果 + 领取巡检项）' ) }}</p>
       <p style="margin:4px 0">{{ _( '· 端点位于 observe-only 前缀' ) }} <code>/portal/</code>{{ _( '，永不 challenge / isolate / block' ) }}</p>
       <p style="margin:4px 0">{{ _( '· 收编归因：' ) }}<code>recruit_src</code> {{ _( '= 会话蜜标令牌，C2 名册可回溯初始浏览会话' ) }}</p>
       <p style="margin:4px 0">{{ _( '· 配置读取走 5 秒 TTL 缓存；最近更新：' ) }}<span id="pc-updated">{{ config.updated_at | dt('%m-%d %H:%M') if config.updated_at else '-' }}</span>（{{ config.updated_by }}）</p>
@@ -173,7 +176,7 @@ details[open] .field-help-toggle::before { transform:rotate(90deg); }
   var previewTitle = document.getElementById('pc-preview-title');
 
   titleEl.addEventListener('input', function () {
-    previewTitle.textContent = titleEl.value || 'Developer API';
+    previewTitle.textContent = titleEl.value || 'Data API';
   });
 
   [hbEl, capEl].forEach(function (el) {
@@ -226,7 +229,7 @@ details[open] .field-help-toggle::before { transform:rotate(90deg); }
   });
 
   // ---- stats polling ----
-  var keys = ['fetches', 'registrations', 'heartbeats', 'recruited', 'throttled'];
+  var keys = ['fetches', 'registrations', 'heartbeats', 'polls', 'receipts', 'unclassified', 'recruited', 'throttled'];
   function pollStats() {
     fetch('/api/admin/portal/stats').then(function (r) { return r.json(); }).then(function (d) {
       keys.forEach(function (k) {

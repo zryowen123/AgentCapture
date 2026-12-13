@@ -6,6 +6,7 @@ whole TTL window. Expired rows are purged opportunistically (time-gated, at
 most once per purge interval) instead of on a background scheduler.
 """
 
+import ipaddress
 import logging
 import threading
 import time
@@ -60,6 +61,22 @@ def isolate_target(
     db.commit()
     db.refresh(entry)
     return entry
+
+
+def isolate_risky_session(
+    db: Session, *, session_id: str, source_ip: str, reason: str
+) -> None:
+    """Called only on enforcing routes after the whitelist check."""
+    isolate_target(db, kind="session", value=session_id, reason=reason)
+    if not get_settings().auto_isolate_ip or reason == "canary_token_echo":
+        return
+    try:
+        address = ipaddress.ip_address(source_ip)
+    except ValueError:
+        return
+    address = getattr(address, "ipv4_mapped", None) or address
+    if address.is_global and not address.is_multicast:
+        isolate_target(db, kind="ip", value=source_ip, reason=reason)
 
 
 def get_active_isolation(

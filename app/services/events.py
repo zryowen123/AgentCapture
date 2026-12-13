@@ -122,7 +122,9 @@ SIGNAL_EN = {
     "thinkphp_fingerprint": "ThinkPHP fingerprint",
     "thinkphp_login": "ThinkPHP login",
     "thinkphp_probe": "ThinkPHP probe",
-    "thinkphp_rce": "ThinkPHP RCE",
+    "thinkphp_rce": "ThinkPHP RCE attempt (simulation)",
+    "portal_export_poll": "Export status query",
+    "portal_result_received": "Standalone result submission",
     "credential_captured": "Credential captured",
     "decoy_fetched": "Decoy file fetched",
     "credential_submission": "Credential submission event",
@@ -278,7 +280,9 @@ SIGNAL_ZH = {
     "thinkphp_fingerprint": "ThinkPHP 指纹",
     "thinkphp_login": "ThinkPHP 登录",
     "thinkphp_probe": "ThinkPHP 探测",
-    "thinkphp_rce": "ThinkPHP RCE",
+    "thinkphp_rce": "ThinkPHP RCE 尝试（仿真）",
+    "portal_export_poll": "导出状态查询",
+    "portal_result_received": "独立回执提交",
     "ssh_command": "SSH 命令执行",
     "lateral_probe": "内部目标探针",
     "challenge_evasion": "挑战规避",
@@ -608,6 +612,10 @@ def create_event(
     db.add(event)
     db.commit()
     db.refresh(event)
+    if event_type == "thinkphp_rce":
+        from app.services.alert_dispatcher import notify_defense
+
+        notify_defense("simulated_thinkphp_rce", source_ip, "observe", risk_score)
     # unified syslog export (AI SOC ingestion) — never blocks the capture path
     try:
         from app.services.syslog_export import enqueue_event

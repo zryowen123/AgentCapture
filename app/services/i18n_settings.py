@@ -2,6 +2,12 @@
 Filled by the i18n rollout; missing keys fall back to the Chinese source."""
 
 EN = {
+    "本地高危告警：评分 ≥ 70，按来源和事件类型去重 5 分钟。": "Local alerts for scores ≥ 70, deduplicated by source and event type for 5 minutes.",
+    "隔离范围": "Isolation scope",
+    "会话及公网 IP": "Session and public IP",
+    "仅会话": "Session only",
+    "Guard 仅保护已登记且经代理的业务流量。蜜罐只观察，不执行隔离。": "Guard protects registered, proxied traffic only. Honeypots observe without enforcing isolation.",
+    "外部告警缺少启用的渠道或策略": "External alerts require an active channel and policy",
 
     "开始使用：三步上线你的第一个蜜罐": "Get started: your first honeypot in three steps",
     "部署蜜罐": "Deploy a Honeypot",

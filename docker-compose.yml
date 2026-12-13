@@ -22,6 +22,10 @@ services:
       - "${HOST_THINKPHP_PORT:-48777}:48777"
     environment:
       APP_ENV: production
+      ALERTS_ENABLED: "${ALERTS_ENABLED:-false}"
+      GUARD_MODE_ENABLED: "${GUARD_MODE_ENABLED:-false}"
+      AUTO_ISOLATE_IP: "${AUTO_ISOLATE_IP:-false}"
+      ISOLATION_TTL_MINUTES: "${ISOLATION_TTL_MINUTES:-60}"
       HOST: 0.0.0.0
       PORT: 4877
       SITE_ID: ${SITE_ID:-docker-local}

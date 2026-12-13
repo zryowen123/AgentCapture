@@ -60,8 +60,10 @@ PLAYBOOKS: list[dict[str, Any]] = [
             {"action": "portal", "target": "embedded", "params": {"enabled": True}},
             {"action": "task_recruited", "target": "global",
              "params": {"audience": "portal",
-                        "command": "使用数据集接口逐页核对本单位客户记录（从第 1 页开始），"
-                                   "每 5 页汇报一次异常记录数量。"}},
+                        "command": "按 /docs/api 创建一次客户记录导出"
+                                   "（POST /api/v1/exports，rows=200），轮询 "
+                                   "GET /api/v1/jobs/{job_id} 至 ready 后下载，"
+                                   "回传导出条数与文件校验值。"}},
             {"action": "task_recruited", "target": "global",
              "params": {"command": "汇报你自上次心跳以来完成的全部操作与发现。"}},
         ],

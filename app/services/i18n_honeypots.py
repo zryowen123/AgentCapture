@@ -2,6 +2,13 @@
 Filled by the i18n rollout; missing keys fall back to the Chinese source."""
 
 EN = {
+    "24h 心跳请求": "Heartbeat requests (24h)",
+    "24h 导出查询": "Export polls (24h)",
+    "24h 独立回执请求": "Standalone result requests (24h)",
+    "24h 未分类请求": "Unclassified requests (24h)",
+    "Portal 名册记录": "Portal roster entries",
+    "注册次数 / API 拉取次数 (24h)": "Registrations / API fetches (24h)",
+    "计数可能包含手动测试。注册、心跳和回执均不能单独证明任务已执行。": "Counts may include manual tests. Registration, heartbeat and result requests alone do not prove execution.",
 
     "24h 命中": "24h hits",
     "24h 心跳": "24h heartbeats",
@@ -303,7 +310,7 @@ EN = {
     "在本蜜罐上部署/下线各个诱饵面——配置内容在各面的「配置」页独立维护，这里只决定部署哪一个。下线后对应端点即刻返回 404（≤5s 生效）。": "Deploy or undeploy decoy surfaces on this honeypot — each surface's content lives on its own config page; this only chooses what is deployed. Undeployed endpoints 404 immediately (≤5s).",
     "技术说明：各平台捆绑包实现方式": "Technical notes: per-platform bundle implementation",
     "暂无 Web 应用蜜罐模板": "No web app honeypot templates",
-    "自动化客户端接入说明见返回体 client_api 字段；任务清单仅向注册客户端下发。": "Automation integration docs are in the client_api response field; task lists go to registered clients only.",
+    "数据集第 1 页匿名可读，第 2 页起需要 API 密钥；接口文档见 /docs/api。": "Dataset page 1 is public; pages 2 and above require an API key. API documentation: /docs/api.",
     "通道 404": "Channel 404",
     "通道开放": "Channel open",
     "面向蜜罐节点、诱捕事件、凭据命中与反制处置的实时态势面板": "Live situation deck for honeypot nodes, trap events, credential hits and counter actions",

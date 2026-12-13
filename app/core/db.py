@@ -80,6 +80,7 @@ def init_db() -> None:
     from app.models.node_runtime import NodeHeartbeat, NodeTask  # noqa: F401
     from app.models.notification import AlertChannel, AlertPolicy  # noqa: F401
     from app.models.portal_config import PortalConfig  # noqa: F401
+    from app.models.portal_export import PortalExportJob  # noqa: F401
     from app.models.sensor import Sensor, SensorHit  # noqa: F401
     from app.models.counter_surface import CounterSurface  # noqa: F401
     from app.models.docker_honeypot import DockerHoneypot  # noqa: F401

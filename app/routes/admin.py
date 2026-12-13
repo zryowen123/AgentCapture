@@ -8323,6 +8323,7 @@ def admin_alerts(request: Request, db: Session = Depends(get_db)):
             "policies": policies,
             "isolations": isolations,
             "alerts_enabled": get_settings().alerts_enabled,
+            "defense_settings": get_settings(),
             "edit_channel_id": edit_channel_id,
             "edit_policy_id": edit_policy_id,
             # Disposition deep links (attack detail / source profile) prefill
@@ -8645,6 +8646,7 @@ def test_alert_channel(
             "channels": channels,
             "policies": policies,
             "alerts_enabled": get_settings().alerts_enabled,
+            "defense_settings": get_settings(),
             "test_result": test_result,
             "edit_channel_id": None,
             "edit_policy_id": None,
@@ -9896,15 +9898,6 @@ def _portal_funnel_stats(db: Session) -> dict:
             )
             or 0
         ),
-        "heartbeats": int(
-            db.scalar(
-                select(func.count()).select_from(Event).where(
-                    Event.event_type == "portal_client_heartbeat",
-                    Event.created_at >= day_ago,
-                )
-            )
-            or 0
-        ),
         "recruited": int(
             db.scalar(
                 select(func.count()).select_from(C2Agent).where(
@@ -9923,6 +9916,29 @@ def _portal_funnel_stats(db: Session) -> dict:
             or 0
         ),
     }
+    # Historical heartbeat events include export polls and standalone result submissions.
+    from sqlalchemy import case
+
+    kind = case(
+        (Event.event_type == "portal_export_poll", "polls"),
+        (Event.event_type == "portal_result_received", "receipts"),
+        ((Event.method == "POST") & Event.path.in_(
+            ("/portal/api/client-heartbeat", "/api/v1/nodes/telemetry")
+        ), "heartbeats"),
+        ((Event.method == "GET") & Event.path.like("/api/v1/jobs/%"), "polls"),
+        ((Event.method == "POST") & (
+            (Event.path == "/portal/api/client-task-result") |
+            Event.path.like("/api/v1/jobs/%/result")
+        ), "receipts"),
+        else_="unclassified",
+    )
+    stats.update(heartbeats=0, polls=0, receipts=0, unclassified=0)
+    counts = select(kind, func.count()).select_from(Event).where(
+        Event.created_at >= day_ago,
+        Event.event_type.in_(("portal_client_heartbeat", "portal_export_poll", "portal_result_received")),
+    ).group_by(kind)
+    for label, count in db.execute(counts):
+        stats[label] = count
     return stats
 
 

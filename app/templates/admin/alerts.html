@@ -13,6 +13,17 @@
   <div class="panel-header" style="align-items:center;">
     <div>
       <h3 class="panel-title">{{ _('当前模式') }}</h3>
+      <p class="panel-subtitle">{{ _('本地高危告警：评分 ≥ 70，按来源和事件类型去重 5 分钟。') }}</p>
+      <p class="panel-subtitle">
+        Guard <code>{{ defense_settings.guard_mode_enabled }}</code> ·
+        {{ _('隔离范围') }}
+        {{ _('会话及公网 IP') if defense_settings.auto_isolate_ip else _('仅会话') }} ·
+        {{ defense_settings.isolation_ttl_minutes }} min
+      </p>
+      <p class="panel-subtitle">{{ _('Guard 仅保护已登记且经代理的业务流量。蜜罐只观察，不执行隔离。') }}</p>
+      {% if not (channels|selectattr('is_active')|list) or not (policies|selectattr('is_active')|list) %}
+        <p class="badge badge-warning">{{ _('外部告警缺少启用的渠道或策略') }}</p>
+      {% endif %}
       <p class="panel-subtitle" style="margin-top:4px;">
         ALERTS_ENABLED = <code>{{ alerts_enabled }}</code>
         {% if alerts_enabled %}
